@@ -170,8 +170,17 @@ export async function POST(request: NextRequest) {
       select: { email: true, role: true },
     });
 
-    // Non-admins can only submit an application for their own verified account email
-    const effectiveEmail = (authUser?.role === "ADMIN" && body.email) ? body.email : (authUser?.email || body.email);
+    if (!authUser) {
+      return errorResponse("UNAUTHORIZED", "User profile not found", 401);
+    }
+
+    // Admins can submit an application with body.email; non-admins must use authUser.email without falling back to request body
+    const effectiveEmail =
+      authUser.role === "ADMIN" && body.email ? body.email : authUser.email;
+
+    if (!effectiveEmail) {
+      return errorResponse("BAD_REQUEST", "A valid email address is required", 400);
+    }
 
     const programLevel = body.programLevel || "BS";
 

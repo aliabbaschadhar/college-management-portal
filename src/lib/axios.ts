@@ -56,6 +56,10 @@ if (typeof window !== "undefined") {
 // Store original get method
 const rawGet = api.get.bind(api);
 
+let requestSeqCounter = 0;
+const activeInFlightCount = new Map<string, number>();
+const latestCompletedOrder = new Map<string, number>();
+
 // Enhanced api.get with in-memory caching and in-flight request deduplication
 api.get = function <T = unknown, R = AxiosResponse<T>, D = unknown>(
   url: string,
@@ -97,25 +101,52 @@ api.get = function <T = unknown, R = AxiosResponse<T>, D = unknown>(
   }
 
   // 3. Dispatch real request
-  const fetchPromise = rawGet(url, config)
-    .then((response) => {
-      // Only cache successful 200 responses
-      if (response.status >= 200 && response.status < 300 && !shouldSkipCache) {
-        const ttl = requestCache.getTtlForUrl(url, config?.ttl);
-        requestCache.set(
-          cacheKey,
-          response.data,
-          ttl,
-          response.status,
-          response.statusText,
-          response.headers as Record<string, string>
-        );
-      }
+  const requestGeneration = requestCache.getGeneration();
+  const currentRequestSeq = ++requestSeqCounter;
+  const orderKey = `${requestGeneration}:${cacheKey}`;
+  activeInFlightCount.set(orderKey, (activeInFlightCount.get(orderKey) ?? 0) + 1);
+
+  const cleanupRequest = (promiseInstance: Promise<R>) => {
+    if (requestCache.getInFlight(cacheKey) === promiseInstance) {
       requestCache.clearInFlight(cacheKey);
+    }
+    const remaining = (activeInFlightCount.get(orderKey) ?? 1) - 1;
+    if (remaining <= 0) {
+      activeInFlightCount.delete(orderKey);
+      latestCompletedOrder.delete(orderKey);
+    } else {
+      activeInFlightCount.set(orderKey, remaining);
+    }
+  };
+
+  const fetchPromise: Promise<R> = rawGet(url, config)
+    .then((response) => {
+      // Requests with skipCache never write to cache; forceRefresh and normal requests do
+      const shouldWriteCache = config?.skipCache !== true;
+
+      if (response.status >= 200 && response.status < 300 && shouldWriteCache) {
+        const lastCompleted = latestCompletedOrder.get(orderKey) ?? 0;
+        if (
+          requestCache.getGeneration() === requestGeneration &&
+          currentRequestSeq >= lastCompleted
+        ) {
+          latestCompletedOrder.set(orderKey, currentRequestSeq);
+          const ttl = requestCache.getTtlForUrl(url, config?.ttl);
+          requestCache.set(
+            cacheKey,
+            response.data,
+            ttl,
+            response.status,
+            response.statusText,
+            response.headers as Record<string, string>
+          );
+        }
+      }
+      cleanupRequest(fetchPromise);
       return response as R;
     })
     .catch((error) => {
-      requestCache.clearInFlight(cacheKey);
+      cleanupRequest(fetchPromise);
       throw error;
     });
 

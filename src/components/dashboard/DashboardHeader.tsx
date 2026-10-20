@@ -202,8 +202,10 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
       fetchAnnouncements();
     }, 0);
 
-    // Poll every 30 seconds for live updates
-    const interval = setInterval(fetchAnnouncements, 30000);
+    // Poll every 30 seconds for live updates (bypassing cache)
+    const interval = setInterval(() => {
+      fetchAnnouncements(true);
+    }, 30000);
     return () => {
       clearTimeout(timer);
       clearInterval(interval);

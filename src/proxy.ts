@@ -94,7 +94,14 @@ function checkRateLimit(key: string, limit: number, windowMs: number): boolean {
 
 export default clerkMiddleware(async (auth, req) => {
   const pathname = req.nextUrl.pathname;
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "local";
+  const forwardedFor = req.headers.get("x-forwarded-for");
+  const forwardedIps = forwardedFor ? forwardedFor.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  const ip =
+    req.headers.get("x-vercel-ip") ||
+    req.headers.get("cf-connecting-ip") ||
+    (forwardedIps.length > 0 ? forwardedIps[forwardedIps.length - 1] : null) ||
+    req.headers.get("x-real-ip") ||
+    "127.0.0.1";
 
   // Rate limit sensitive endpoints to defend against brute force and DoS scraping
   if (pathname.startsWith("/api/onboarding")) {
@@ -110,6 +117,15 @@ export default clerkMiddleware(async (auth, req) => {
     if (!checkRateLimit(`verify_${ip}`, 80, 60_000)) {
       return NextResponse.json(
         { error: "Rate limit exceeded. Please try again later." },
+        { status: 429, headers: { "Retry-After": "60" } }
+      );
+    }
+  }
+
+  if (pathname.startsWith("/api/admissions")) {
+    if (!checkRateLimit(`admissions_${ip}`, 30, 60_000)) {
+      return NextResponse.json(
+        { error: "Too many requests. Please wait a minute before trying again." },
         { status: 429, headers: { "Retry-After": "60" } }
       );
     }

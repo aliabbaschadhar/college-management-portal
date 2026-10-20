@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 
 export async function POST(
   request: NextRequest,
@@ -53,14 +54,17 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden: Student profile not found" }, { status: 403 });
     }
 
-    // Prevent duplicate attempts by students
-    if (user.role === "STUDENT") {
-      const existingAttempt = await prisma.quizAttempt.findFirst({
-        where: { quizId, studentId: targetStudentId },
-      });
-      if (existingAttempt) {
-        return NextResponse.json({ error: "You have already submitted this quiz" }, { status: 400 });
-      }
+    // Validate that student submissions provide non-empty answers (arrays with >=1 item, objects with >=1 key)
+    const hasAnswers =
+      Boolean(body.answers) &&
+      (Array.isArray(body.answers)
+        ? body.answers.length > 0
+        : typeof body.answers === "object"
+          ? Object.keys(body.answers).length > 0
+          : false);
+
+    if (user.role === "STUDENT" && !hasAnswers) {
+      return NextResponse.json({ error: "Answers are required for quiz submission" }, { status: 400 });
     }
 
     // Only faculty and admin can manually specify a score override (e.g. for hardform papers)
@@ -68,7 +72,7 @@ export async function POST(
     let calculatedScore = (user.role === "FACULTY" || user.role === "ADMIN") ? (body.score ?? 0) : 0;
     let numericAnswersArray: number[] = [];
 
-    if (body.answers && quiz.questions.length > 0) {
+    if (hasAnswers && quiz.questions.length > 0) {
       let earnedMarks = 0;
       const defaultMarksPerQ = quiz.totalMarks / quiz.questions.length;
 
@@ -109,21 +113,64 @@ export async function POST(
         calculatedScore = Math.round(earnedMarks);
         numericAnswersArray = numAnswers;
       }
-    } else if (user.role === "STUDENT") {
-      return NextResponse.json({ error: "Answers are required for quiz submission" }, { status: 400 });
     }
 
-    const attempt = await prisma.quizAttempt.create({
-      data: {
-        quizId,
-        studentId: targetStudentId,
-        score: calculatedScore,
-        totalMarks: quiz.totalMarks,
-        answers: numericAnswersArray,
-        quizTitle: quiz.title,
-        courseCode: quiz.course?.courseCode ?? null,
-      },
-    });
+    let attempt;
+    // For students, atomically verify and reserve attempt within a serializable transaction to prevent race conditions
+    if (user.role === "STUDENT") {
+      try {
+        attempt = await prisma.$transaction(
+          async (tx) => {
+            const existingAttempt = await tx.quizAttempt.findFirst({
+              where: { quizId, studentId: targetStudentId },
+            });
+            if (existingAttempt) {
+              throw new Error("ALREADY_SUBMITTED");
+            }
+
+            return await tx.quizAttempt.create({
+              data: {
+                quizId,
+                studentId: targetStudentId,
+                score: calculatedScore,
+                totalMarks: quiz.totalMarks,
+                answers: numericAnswersArray,
+                quizTitle: quiz.title,
+                courseCode: quiz.course?.courseCode ?? null,
+              },
+            });
+          },
+          {
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+          }
+        );
+      } catch (err: unknown) {
+        const errorObj = err as { code?: string; message?: string };
+        if (
+          errorObj?.message === "ALREADY_SUBMITTED" ||
+          errorObj?.code === "P2034" ||
+          errorObj?.message?.includes("deadlock") ||
+          errorObj?.message?.includes("could not serialize access") ||
+          errorObj?.message?.includes("Lock wait timeout")
+        ) {
+          return NextResponse.json({ error: "You have already submitted this quiz" }, { status: 400 });
+        }
+        throw err;
+      }
+    } else {
+      // Faculty and Admin submit flow: preserve intentional absence of duplicate check
+      attempt = await prisma.quizAttempt.create({
+        data: {
+          quizId,
+          studentId: targetStudentId,
+          score: calculatedScore,
+          totalMarks: quiz.totalMarks,
+          answers: numericAnswersArray,
+          quizTitle: quiz.title,
+          courseCode: quiz.course?.courseCode ?? null,
+        },
+      });
+    }
 
     return NextResponse.json(attempt, { status: 201 });
   } catch (error) {
@@ -143,7 +190,7 @@ export async function DELETE(
     // Only Admin or Faculty can delete/reset student quiz attempts
     const user = await prisma.user.findUnique({
       where: { clerkId: userId },
-      select: { role: true },
+      select: { role: true, clerkId: true, faculty: { select: { id: true, department: true } } },
     });
 
     if (!user || !["ADMIN", "FACULTY"].includes(user.role)) {
@@ -159,6 +206,28 @@ export async function DELETE(
 
     if (!studentId) {
       return NextResponse.json({ error: "studentId parameter is required" }, { status: 400 });
+    }
+
+    // Load quiz with course info to verify authorization
+    const quiz = await prisma.quiz.findUnique({
+      where: { id: quizId },
+      include: { course: { select: { assignedFaculty: true, department: true } } },
+    });
+
+    if (!quiz) {
+      return NextResponse.json({ error: "Quiz not found" }, { status: 404 });
+    }
+
+    // Verify authorization: admin or faculty in same dept/assigned or quiz creator
+    const isAdmin = user.role === "ADMIN";
+    const isFacultyAllowed =
+      user.faculty &&
+      (quiz.course?.department === user.faculty.department ||
+        quiz.course?.assignedFaculty === user.faculty.id);
+    const isQuizCreator = quiz.createdBy === user.clerkId;
+
+    if (!isAdmin && !isFacultyAllowed && !isQuizCreator) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     await prisma.quizAttempt.deleteMany({

@@ -47,6 +47,14 @@ export class RequestCache {
   private cache = new Map<string, CacheEntry>();
   private inFlight = new Map<string, Promise<unknown>>();
   private maxEntries = 150;
+  private generation = 0;
+
+  /**
+   * Return the current cache mutation generation counter
+   */
+  public getGeneration(): number {
+    return this.generation;
+  }
 
   /**
    * Determine matching TTL for a given URL path
@@ -132,6 +140,7 @@ export class RequestCache {
    * Invalidate all cached entries whose keys match a prefix or regex
    */
   public invalidate(pattern?: string | RegExp): void {
+    this.generation++;
     if (!pattern) {
       this.cache.clear();
       return;
@@ -177,6 +186,7 @@ export class RequestCache {
    * Clear all cache entries
    */
   public clear(): void {
+    this.generation++;
     this.cache.clear();
     this.inFlight.clear();
   }

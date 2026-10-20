@@ -1,10 +1,42 @@
 import { PrismaClient } from '@prisma/client'
 import { PrismaMariaDb } from '@prisma/adapter-mariadb'
 
+function getValidatedDatabaseUrl(): string {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("DATABASE_URL is not defined in environment variables");
+  }
+
+  try {
+    const parsedUrl = new URL(connectionString);
+    const isLocal =
+      parsedUrl.hostname === "localhost" ||
+      parsedUrl.hostname === "127.0.0.1" ||
+      parsedUrl.hostname === "mysql" ||
+      parsedUrl.hostname === "host.docker.internal" ||
+      parsedUrl.hostname === "db";
+
+    if (isLocal) {
+      if (!parsedUrl.searchParams.has("allowPublicKeyRetrieval")) {
+        parsedUrl.searchParams.set("allowPublicKeyRetrieval", "true");
+      }
+    } else {
+      // MariaDB connector requires ssl=true for TLS; sslmode is ignored
+      if (!parsedUrl.searchParams.has("ssl")) {
+        parsedUrl.searchParams.set("ssl", "true");
+      }
+    }
+
+    return parsedUrl.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
 const prismaClientSingleton = () => {
-  const connectionString = process.env.DATABASE_URL
-  const adapter = new PrismaMariaDb(connectionString ?? '')
-  const baseClient = new PrismaClient({ adapter })
+  const validatedUrl = getValidatedDatabaseUrl();
+  const adapter = new PrismaMariaDb(validatedUrl);
+  const baseClient = new PrismaClient({ adapter });
 
   // Extend PrismaClient to catch connection/schema errors on read queries and return safe fallbacks
   return baseClient.$extends({
