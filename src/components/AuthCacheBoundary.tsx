@@ -12,6 +12,7 @@ export function AuthCacheBoundary() {
     if (!isLoaded) return;
 
     const currentUserId = user?.id ?? null;
+    requestCache.setUserId(currentUserId);
 
     // Clear client-side cache when user changes (sign-in, sign-out, account switch)
     if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== currentUserId) {

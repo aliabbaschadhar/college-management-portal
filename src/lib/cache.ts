@@ -48,6 +48,24 @@ export class RequestCache {
   private inFlight = new Map<string, Promise<unknown>>();
   private maxEntries = 150;
   private generation = 0;
+  private currentUserId: string | null = null;
+
+  /**
+   * Set or update current authenticated user scope
+   */
+  public setUserId(userId: string | null): void {
+    if (this.currentUserId !== userId) {
+      this.currentUserId = userId;
+      this.clear();
+    }
+  }
+
+  /**
+   * Return current authenticated user scope
+   */
+  public getUserId(): string | null {
+    return this.currentUserId;
+  }
 
   /**
    * Return the current cache mutation generation counter
@@ -73,11 +91,13 @@ export class RequestCache {
   }
 
   /**
-   * Generate a normalized, deterministic cache key from URL and params
+   * Generate a normalized, deterministic, user-scoped cache key from URL and params
    */
   public generateKey(url: string, params?: Record<string, unknown> | string): string {
-    if (!params) return url;
-    if (typeof params === "string") return `${url}?${params}`;
+    const userScope = this.currentUserId ? `u:${this.currentUserId}` : "u:anon";
+    const scopedUrl = `${userScope}:${url}`;
+    if (!params) return scopedUrl;
+    if (typeof params === "string") return `${scopedUrl}?${params}`;
     
     // Sort keys deterministically
     const sortedKeys = Object.keys(params).sort();
@@ -90,7 +110,7 @@ export class RequestCache {
       .filter(Boolean)
       .join("&");
 
-    return queryParts ? `${url}?${queryParts}` : url;
+    return queryParts ? `${scopedUrl}?${queryParts}` : scopedUrl;
   }
 
   /**
@@ -137,24 +157,32 @@ export class RequestCache {
   }
 
   /**
-   * Invalidate all cached entries whose keys match a prefix or regex
+   * Invalidate all cached entries whose keys match a prefix or regex, as well as in-flight requests
    */
   public invalidate(pattern?: string | RegExp): void {
     this.generation++;
     if (!pattern) {
       this.cache.clear();
+      this.inFlight.clear();
       return;
     }
 
-    for (const key of this.cache.keys()) {
+    const matches = (key: string): boolean => {
       if (typeof pattern === "string") {
-        if (key.includes(pattern) || key.startsWith(pattern)) {
-          this.cache.delete(key);
-        }
-      } else if (pattern instanceof RegExp) {
-        if (pattern.test(key)) {
-          this.cache.delete(key);
-        }
+        return key.includes(pattern) || key.startsWith(pattern);
+      }
+      return pattern.test(key);
+    };
+
+    for (const key of this.cache.keys()) {
+      if (matches(key)) {
+        this.cache.delete(key);
+      }
+    }
+
+    for (const key of this.inFlight.keys()) {
+      if (matches(key)) {
+        this.inFlight.delete(key);
       }
     }
   }
