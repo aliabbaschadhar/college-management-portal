@@ -40,13 +40,25 @@ const prismaClientSingleton = () => {
 }
 
 declare const globalThis: {
-  prismaGlobal: ReturnType<typeof prismaClientSingleton>;
+  prismaGlobal: ReturnType<typeof prismaClientSingleton> | undefined;
 } & typeof global;
 
-const prisma = globalThis.prismaGlobal ?? prismaClientSingleton()
+const getPrismaClient = () => {
+  if (!globalThis.prismaGlobal) {
+    globalThis.prismaGlobal = prismaClientSingleton();
+  }
+  return globalThis.prismaGlobal;
+};
+
+// Lazy proxy so importing `@/lib/prisma` during `next build` does not throw on
+// missing DATABASE_URL or eagerly open a MariaDB pool at module evaluation time.
+const prisma = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    if (prop === "then") return undefined;
+    const client = getPrismaClient();
+    const value = Reflect.get(client, prop, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
 
 export default prisma
-
-if (process.env.NODE_ENV !== 'production') {
-  globalThis.prismaGlobal = prisma
-}
