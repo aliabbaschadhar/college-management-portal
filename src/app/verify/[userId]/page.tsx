@@ -2,6 +2,8 @@ import prisma from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { PublicProfileCard } from "./PublicProfileCard";
 
+export const dynamic = "force-dynamic";
+
 interface VerifyPageProps {
   params: Promise<{ userId: string }>;
 }
@@ -9,7 +11,9 @@ interface VerifyPageProps {
 export default async function VerifyPage({ params }: VerifyPageProps) {
   const { userId } = await params;
 
-  const user = await prisma.user.findUnique({
+  let user = null;
+  try {
+    user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       id: true,
@@ -91,7 +95,10 @@ export default async function VerifyPage({ params }: VerifyPageProps) {
         select: { id: true },
       },
     },
-  });
+    });
+  } catch (error) {
+    console.error("VerifyPage database lookup failed:", error);
+  }
 
   if (!user) {
     notFound();
