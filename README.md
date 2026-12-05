@@ -1,10 +1,10 @@
 <p align="center">
-	<img src="public/logo.svg" alt="College Management Portal logo" width="220" />
+	<img src="public/collegelogo.png" alt="College Management Portal logo" width="220" />
 </p>
 
 # College Management Portal
 
-A full-stack, role-based college ERP built with Next.js App Router, Clerk, Prisma, and PostgreSQL. It centralizes attendance, grades, fees, timetable, quizzes, admissions, announcements, and public QR profile verification for Students, Faculty, and Admins.
+A full-stack, role-based college ERP built with Next.js App Router, Clerk, Prisma, and MySQL. It centralizes attendance, grades, fees, timetable, quizzes, admissions, announcements, and public QR profile verification for Students, Faculty, and Admins.
 
 This project was developed for Govt. Graduate College, Hafizabad (BSCSF2022-2026) as an FYP.
 
@@ -12,7 +12,7 @@ This project was developed for Govt. Graduate College, Hafizabad (BSCSF2022-2026
 
 - Role-based dashboards and navigation for Student, Faculty, and Admin
 - Clerk-powered authentication with role checks in protected routes and APIs
-- PostgreSQL + Prisma data layer with strict relational models
+- MySQL + Prisma data layer with strict relational models
 - Attendance management with duplicate-day constraints
 - Grade workflows with lock support
 - Fee/dues visibility for students and administration
@@ -27,7 +27,7 @@ This project was developed for Govt. Graduate College, Hafizabad (BSCSF2022-2026
 - UI: Tailwind CSS v4, ShadCN UI, Framer Motion
 - Auth: Clerk
 - ORM: Prisma
-- Database: PostgreSQL
+- Database: MySQL
 - Charts: Recharts (ShadCN chart patterns)
 - Runtime and package manager: Bun
 - Deployment target: Vercel
@@ -74,7 +74,7 @@ Application Layer
 	Clerk auth checks + role validation
 
 Data Layer
-	Prisma ORM + PostgreSQL
+	Prisma ORM + MySQL
 	Prisma singleton (src/lib/prisma.ts)
 ```
 
@@ -138,7 +138,7 @@ Route handlers live under src/app/api.
 
 - Node.js 20+
 - Bun 1.1+
-- PostgreSQL 15+
+- MySQL 8.0+ or MariaDB 10.5+
 - Clerk application (development instance is enough)
 
 ## Quick Start
@@ -164,7 +164,7 @@ If you do not have .env.example in your clone, create .env.local manually.
 Set at minimum:
 
 ```env
-DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DB_NAME
+DATABASE_URL="mysql://USER:PASSWORD@localhost:3306/college_erp?allowPublicKeyRetrieval=true"
 
 # Clerk (required by Next.js app runtime)
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_xxx
@@ -272,7 +272,7 @@ Primary target is Vercel.
 	 - NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 	 - CLERK_SECRET_KEY
 	 - CLERK_WEBHOOK_SIGNING_SECRET (or CLERK_WEBHOOK_SECRET)
-3. Ensure your PostgreSQL instance allows Vercel network access.
+3. Ensure your MySQL database instance allows Vercel network access.
 4. Run migrations during release process:
 
 ```bash
@@ -293,7 +293,7 @@ bunx prisma migrate deploy
 ### Prisma connection issues
 
 - Validate DATABASE_URL.
-- Ensure PostgreSQL is running and reachable from your environment.
+- Ensure MySQL is running and reachable from your environment.
 - Re-run:
 
 ```bash

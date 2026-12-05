@@ -34,6 +34,9 @@ export async function POST(request: NextRequest) {
       creditHours: number;
       department: string;
       semester: number;
+      programLevel?: "BS" | "INTERMEDIATE";
+      discipline?: string;
+      part?: number;
       shift?: string;
       rowNum?: number;
     };
@@ -82,12 +85,20 @@ export async function POST(request: NextRequest) {
         const cells = parseCSVRow(lines[i]);
         const get = (name: string) => (cells[col(name)] ?? "").trim();
 
+        const progLevelRaw = col("programlevel") !== -1 ? get("programlevel").toUpperCase() : "";
+        const isInter = progLevelRaw === "INTERMEDIATE";
+        const discipline = col("discipline") !== -1 ? get("discipline") : undefined;
+        const partRaw = col("part") !== -1 ? Number(get("part")) : undefined;
+
         rawCourses.push({
           courseCode: get("coursecode"),
           courseName: get("coursename"),
           creditHours: Number(get("credithours")),
           department: get("department"),
           semester: Number(get("semester")),
+          programLevel: isInter ? "INTERMEDIATE" : "BS",
+          discipline,
+          part: partRaw,
           shift: get("shift") || "Morning",
           rowNum: i + 1,
         });
@@ -125,6 +136,9 @@ export async function POST(request: NextRequest) {
       creditHours: number;
       department: string;
       semester: number;
+      programLevel: "BS" | "INTERMEDIATE";
+      discipline: string | null;
+      part: number | null;
       shift: string;
     }[] = [];
 
@@ -190,6 +204,9 @@ export async function POST(request: NextRequest) {
         creditHours: item.creditHours,
         department: validDept,
         semester: item.semester,
+        programLevel: item.programLevel === "INTERMEDIATE" ? "INTERMEDIATE" : "BS",
+        discipline: item.discipline ?? (item.programLevel === "INTERMEDIATE" ? validDept : null),
+        part: item.part ?? (item.programLevel === "INTERMEDIATE" ? item.semester : null),
         shift: item.shift && item.shift.toLowerCase() === "evening" ? "Evening" : "Morning",
       });
     }

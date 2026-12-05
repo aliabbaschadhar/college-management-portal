@@ -30,7 +30,7 @@ export async function getAdminDashboardData(programLevel?: string): Promise<Admi
   ] = await Promise.all([
     prisma.student.count({
       where: {
-        status: { not: "Graduated" },
+        status: "Active",
         programLevel: levelFilter,
       },
     }),
@@ -52,7 +52,7 @@ export async function getAdminDashboardData(programLevel?: string): Promise<Admi
       _count: { _all: true },
     }),
     prisma.student.groupBy({
-      where: { status: { not: "Graduated" }, programLevel: levelFilter },
+      where: { status: "Active", programLevel: levelFilter },
       by: ["department"],
       _count: { _all: true },
     }),

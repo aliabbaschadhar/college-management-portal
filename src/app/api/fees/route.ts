@@ -173,7 +173,7 @@ export async function POST(request: NextRequest) {
           department: body.department!,
           semester: body.semester,
           shift: body.shift!,
-          NOT: { status: "Graduated" },
+          status: "Active",
         },
         select: {
           id: true,

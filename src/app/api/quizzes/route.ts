@@ -43,10 +43,18 @@ export async function GET(request: NextRequest) {
         },
       };
     } else if (user.role === "FACULTY") {
-      // Faculty see quizzes they created OR quizzes for courses they teach
+      // Faculty see quizzes they created OR quizzes for courses they teach across shifts
       whereClause.OR = [
         { createdBy: userId },
-        { course: { assignedFaculty: user.faculty?.id } },
+        {
+          course: {
+            OR: [
+              { assignedFaculty: user.faculty?.id },
+              { assignedFacultyMorning: user.faculty?.id },
+              { assignedFacultyEvening: user.faculty?.id },
+            ],
+          },
+        },
       ];
     }
 
@@ -91,12 +99,20 @@ export async function POST(request: NextRequest) {
     if (user.role === "FACULTY" && user.faculty) {
       const course = await prisma.course.findUnique({
         where: { id: body.courseId },
-        select: { department: true, assignedFaculty: true },
+        select: {
+          department: true,
+          assignedFaculty: true,
+          assignedFacultyMorning: true,
+          assignedFacultyEvening: true,
+        },
       });
       if (!course) {
         return NextResponse.json({ error: "Course not found" }, { status: 404 });
       }
-      const isAllowed = course.assignedFaculty === user.faculty.id;
+      const isAllowed =
+        course.assignedFaculty === user.faculty.id ||
+        course.assignedFacultyMorning === user.faculty.id ||
+        course.assignedFacultyEvening === user.faculty.id;
       if (!isAllowed) {
         return NextResponse.json(
           { error: "Forbidden: You can only create quizzes for courses explicitly assigned to you" },
@@ -106,17 +122,7 @@ export async function POST(request: NextRequest) {
     }
 
     let calculatedMarks = body.totalMarks ?? 0;
-    let selectedQuestionsFull: Array<{
-      id: string;
-      courseId: string;
-      type: string;
-      text: string;
-      options: string[];
-      correctOption: number | null;
-      sampleAnswer: string | null;
-      marks: number;
-      quizId: string | null;
-    }> = [];
+    let selectedQuestionsFull: Awaited<ReturnType<typeof prisma.question.findMany>> = [];
 
     if (body.questionIds && body.questionIds.length > 0) {
       selectedQuestionsFull = await prisma.question.findMany({
@@ -156,7 +162,7 @@ export async function POST(request: NextRequest) {
               courseId: q.courseId,
               type: q.type,
               text: q.text,
-              options: q.options,
+              options: q.options ?? [],
               correctOption: q.correctOption,
               sampleAnswer: q.sampleAnswer,
               marks: q.marks,

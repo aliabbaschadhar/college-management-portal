@@ -66,27 +66,36 @@ export async function PATCH(
           const deptCode = getDeptCode(adm.appliedDepartment);
           const prefix = `${deptCode}-${currentYear}-`;
 
-          // Find maximum sequence number among existing students with this prefix
-          const existingStudents = await tx.student.findMany({
-            where: {
-              rollNo: {
-                startsWith: prefix,
-              },
-            },
-            select: { rollNo: true },
+          // Atomic roll number allocation using SystemSettings lock to prevent concurrent collisions
+          const seqKey = `roll_seq_${prefix}`;
+          const currentSeqRecord = await tx.systemSettings.findUnique({
+            where: { key: seqKey },
           });
 
-          let maxSeq = 0;
-          for (const s of existingStudents) {
-            const parts = s.rollNo.split("-");
-            const seqStr = parts[parts.length - 1];
-            const seq = parseInt(seqStr, 10);
-            if (!isNaN(seq) && seq > maxSeq) {
-              maxSeq = seq;
+          let nextSeq = 1;
+          if (currentSeqRecord) {
+            nextSeq = parseInt(currentSeqRecord.value, 10) + 1;
+            await tx.systemSettings.update({
+              where: { key: seqKey },
+              data: { value: String(nextSeq) },
+            });
+          } else {
+            const existingStudents = await tx.student.findMany({
+              where: { rollNo: { startsWith: prefix } },
+              select: { rollNo: true },
+            });
+            let maxSeq = 0;
+            for (const s of existingStudents) {
+              const parts = s.rollNo.split("-");
+              const seq = parseInt(parts[parts.length - 1], 10);
+              if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
             }
+            nextSeq = maxSeq + 1;
+            await tx.systemSettings.create({
+              data: { key: seqKey, value: String(nextSeq) },
+            });
           }
 
-          const nextSeq = maxSeq + 1;
           const rollNo = `${prefix}${String(nextSeq).padStart(2, "0")}`;
 
           if (!existingUser) {

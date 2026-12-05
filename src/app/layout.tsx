@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { ClerkProvider } from '@clerk/nextjs'
 import { Outfit } from 'next/font/google'
 import { ThemeProvider } from '@/lib/theme-provider'
+import { AuthCacheBoundary } from '@/components/AuthCacheBoundary'
 import './globals.css'
 
 const outfit = Outfit({
@@ -55,6 +56,7 @@ export default function RootLayout({
             enableSystem={false}
             disableTransitionOnChange={false}
           >
+            <AuthCacheBoundary />
             {children}
           </ThemeProvider>
         </body>

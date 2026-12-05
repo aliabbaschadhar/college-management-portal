@@ -40,10 +40,20 @@ export async function GET(request: NextRequest) {
     if (user.role === "FACULTY" && courseId) {
       const course = await prisma.course.findUnique({
         where: { id: courseId },
-        select: { assignedFaculty: true },
+        select: {
+          assignedFaculty: true,
+          assignedFacultyMorning: true,
+          assignedFacultyEvening: true,
+        },
       });
 
-      if (!course || course.assignedFaculty !== user.faculty?.id) {
+      const isAssigned =
+        course &&
+        (course.assignedFaculty === user.faculty?.id ||
+          course.assignedFacultyMorning === user.faculty?.id ||
+          course.assignedFacultyEvening === user.faculty?.id);
+
+      if (!isAssigned) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
     }
@@ -59,7 +69,11 @@ export async function GET(request: NextRequest) {
         ...(courseId ? { courseId } : {}),
         ...(user.role === "FACULTY" && user.faculty ? {
           course: {
-            assignedFaculty: user.faculty.id,
+            OR: [
+              { assignedFaculty: user.faculty.id },
+              { assignedFacultyMorning: user.faculty.id },
+              { assignedFacultyEvening: user.faculty.id },
+            ],
           },
         } : {}),
         ...(studentId ? {
@@ -147,14 +161,23 @@ export async function POST(request: NextRequest) {
 
     const course = await prisma.course.findUnique({
       where: { id: body.courseId },
-      select: { assignedFaculty: true },
+      select: {
+        assignedFaculty: true,
+        assignedFacultyMorning: true,
+        assignedFacultyEvening: true,
+      },
     });
 
     if (!course) {
       return NextResponse.json({ error: "Course not found" }, { status: 404 });
     }
 
-    if (user.role === "FACULTY" && course.assignedFaculty !== user.faculty?.id) {
+    const isFacultyAssigned =
+      course.assignedFaculty === user.faculty?.id ||
+      course.assignedFacultyMorning === user.faculty?.id ||
+      course.assignedFacultyEvening === user.faculty?.id;
+
+    if (user.role === "FACULTY" && !isFacultyAssigned) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

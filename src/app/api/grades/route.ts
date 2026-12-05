@@ -76,9 +76,18 @@ export async function GET(request: NextRequest) {
     if (isFaculty && courseId && user.faculty) {
       const course = await prisma.course.findUnique({
         where: { id: courseId },
-        select: { assignedFaculty: true },
+        select: {
+          assignedFaculty: true,
+          assignedFacultyMorning: true,
+          assignedFacultyEvening: true,
+        },
       });
-      if (!course || course.assignedFaculty !== user.faculty.id) {
+      const isAssigned =
+        course &&
+        (course.assignedFaculty === user.faculty.id ||
+          course.assignedFacultyMorning === user.faculty.id ||
+          course.assignedFacultyEvening === user.faculty.id);
+      if (!isAssigned) {
         return errorResponse("FORBIDDEN", "Forbidden", 403);
       }
     }
@@ -121,6 +130,7 @@ export async function GET(request: NextRequest) {
                 total: 0,
                 gpa: 0,
               })),
+              skipDuplicates: true,
             });
           }
         }
@@ -197,9 +207,18 @@ export async function POST(request: NextRequest) {
     if (user.role === "FACULTY" && user.faculty) {
       const course = await prisma.course.findUnique({
         where: { id: body.courseId },
-        select: { assignedFaculty: true },
+        select: {
+          assignedFaculty: true,
+          assignedFacultyMorning: true,
+          assignedFacultyEvening: true,
+        },
       });
-      if (!course || course.assignedFaculty !== user.faculty.id) {
+      const isAssigned =
+        course &&
+        (course.assignedFaculty === user.faculty.id ||
+          course.assignedFacultyMorning === user.faculty.id ||
+          course.assignedFacultyEvening === user.faculty.id);
+      if (!isAssigned) {
         return errorResponse("FORBIDDEN", "Forbidden", 403);
       }
     }

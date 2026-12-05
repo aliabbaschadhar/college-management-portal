@@ -50,6 +50,29 @@ export async function GET(
       if (!enrollment) {
         return NextResponse.json({ error: "Forbidden: Not enrolled in this course" }, { status: 403 });
       }
+
+      // Check if student has already submitted an attempt
+      const existingAttempt = await prisma.quizAttempt.findFirst({
+        where: {
+          quizId: quiz.id,
+          studentId: user.student.id,
+        },
+      });
+
+      // Strip correctOption for students unless the quiz is closed or due date has passed
+      const isPastDueDate = quiz.dueDate ? new Date() > new Date(quiz.dueDate) : false;
+      const canViewAnswers = existingAttempt && (isPastDueDate || quiz.status === "Closed");
+
+      if (!canViewAnswers) {
+        const sanitizedQuestions = quiz.questions.map((q) => ({
+          ...q,
+          correctOption: null,
+        }));
+        return NextResponse.json({
+          ...quiz,
+          questions: sanitizedQuestions,
+        });
+      }
     }
 
     return NextResponse.json(quiz);

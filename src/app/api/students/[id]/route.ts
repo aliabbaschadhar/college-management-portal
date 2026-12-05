@@ -107,38 +107,21 @@ export async function DELETE(
       return NextResponse.json({ error: "Student not found" }, { status: 404 });
     }
 
-    // 1. Delete from Clerk if clerkId exists
+    // 1. Delete user and admission/onboarding records atomically from database first
+    await prisma.$transaction([
+      prisma.admission.deleteMany({ where: { email: student.user.email } }),
+      prisma.onboardingRequest.deleteMany({ where: { email: student.user.email } }),
+      prisma.user.delete({ where: { id: student.userId } }),
+    ]);
+
+    // 2. Delete from Clerk after database deletion commits
     if (student.user.clerkId) {
       try {
         const client = await clerkClient();
         await client.users.deleteUser(student.user.clerkId);
       } catch (clerkError) {
         console.error("Clerk user deletion failed:", clerkError);
-        // Continue database cleanup even if Clerk delete fails
       }
-    }
-
-    // 2. Delete User from PostgreSQL (which cascades to Student profile and all other student tables)
-    try {
-      await prisma.user.delete({
-        where: { id: student.userId },
-      });
-    } catch (dbError) {
-      console.log("User already deleted or database delete failed:", dbError);
-    }
-
-    // 3. Delete any Admissions or Onboarding requests associated with this student's email
-    try {
-      await Promise.all([
-        prisma.admission.deleteMany({
-          where: { email: student.user.email },
-        }),
-        prisma.onboardingRequest.deleteMany({
-          where: { email: student.user.email },
-        }),
-      ]);
-    } catch (admError) {
-      console.error("Failed to delete admissions/onboarding requests during student delete:", admError);
     }
 
     if (adminClerkId) {

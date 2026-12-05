@@ -39,37 +39,28 @@ export async function POST(request: NextRequest) {
 
     // Verify and fetch course details along with assigned faculty
     const courseIds = [...new Set(body.entries.map((e) => e.courseId))];
-    let courses = await prisma.course.findMany({
+    const courses = await prisma.course.findMany({
       where: { id: { in: courseIds } },
       include: {
         faculty: { include: { user: { select: { name: true } } } },
+        facultyMorning: { include: { user: { select: { name: true } } } },
+        facultyEvening: { include: { user: { select: { name: true } } } },
       },
     });
 
-    // Handle unassigned faculty if needed
-    const unassigned = courses.filter((c) => !c.assignedFaculty);
-    if (unassigned.length > 0) {
-      const defaultFaculty =
-        (await prisma.faculty.findFirst({
-          where: { department: body.department },
-          select: { id: true },
-        })) ?? (await prisma.faculty.findFirst({ select: { id: true } }));
+    const getCourseFacultyId = (c: (typeof courses)[0] | undefined) => {
+      if (!c) return null;
+      if (body.shift === "Morning") return c.assignedFacultyMorning || c.assignedFaculty;
+      if (body.shift === "Evening") return c.assignedFacultyEvening || c.assignedFaculty;
+      return c.assignedFaculty || c.assignedFacultyMorning || c.assignedFacultyEvening;
+    };
 
-      if (defaultFaculty) {
-        await prisma.course.updateMany({
-          where: { id: { in: unassigned.map((c) => c.id) } },
-          data: { assignedFaculty: defaultFaculty.id },
-        });
-
-        // Refetch courses after assigning default faculty
-        courses = await prisma.course.findMany({
-          where: { id: { in: courseIds } },
-          include: {
-            faculty: { include: { user: { select: { name: true } } } },
-          },
-        });
-      }
-    }
+    const getCourseFacultyName = (c: (typeof courses)[0] | undefined) => {
+      if (!c) return "Assigned Faculty";
+      if (body.shift === "Morning") return c.facultyMorning?.user?.name || c.faculty?.user?.name || "Assigned Faculty";
+      if (body.shift === "Evening") return c.facultyEvening?.user?.name || c.faculty?.user?.name || "Assigned Faculty";
+      return c.faculty?.user?.name || c.facultyMorning?.user?.name || c.facultyEvening?.user?.name || "Assigned Faculty";
+    };
 
     const courseMap = new Map(courses.map((c) => [c.id, c]));
 
@@ -93,8 +84,10 @@ export async function POST(request: NextRequest) {
           // Faculty conflict within payload
           const c1 = courseMap.get(e1.courseId);
           const c2 = courseMap.get(e2.courseId);
-          if (c1?.assignedFaculty && c1.assignedFaculty === c2?.assignedFaculty) {
-            const facultyName = c1.faculty?.user?.name || "Assigned Faculty";
+          const f1Id = getCourseFacultyId(c1);
+          const f2Id = getCourseFacultyId(c2);
+          if (f1Id && f1Id === f2Id) {
+            const facultyName = getCourseFacultyName(c1);
             return NextResponse.json(
               {
                 error: `Conflict in batch: Faculty member "${facultyName}" is scheduled for multiple overlapping lectures on ${e1.day} (${e1.startTime} - ${e1.endTime}).`,
@@ -114,6 +107,8 @@ export async function POST(request: NextRequest) {
         course: {
           include: {
             faculty: { include: { user: { select: { name: true } } } },
+            facultyMorning: { include: { user: { select: { name: true } } } },
+            facultyEvening: { include: { user: { select: { name: true } } } },
           },
         },
       },
@@ -121,6 +116,7 @@ export async function POST(request: NextRequest) {
 
     for (const entry of body.entries) {
       const entryCourse = courseMap.get(entry.courseId);
+      const entryFacId = getCourseFacultyId(entryCourse);
 
       for (const exist of existingEntries) {
         if (
@@ -138,11 +134,9 @@ export async function POST(request: NextRequest) {
           }
 
           // Faculty collision
-          if (
-            entryCourse?.assignedFaculty &&
-            exist.course?.assignedFaculty === entryCourse.assignedFaculty
-          ) {
-            const facultyName = entryCourse.faculty?.user?.name || "Assigned Faculty";
+          const existFacId = getCourseFacultyId(exist.course);
+          if (entryFacId && existFacId === entryFacId) {
+            const facultyName = getCourseFacultyName(entryCourse);
             return NextResponse.json(
               {
                 error: `Faculty member "${facultyName}" is already scheduled on ${entry.day} between ${exist.startTime} and ${exist.endTime} for course "${exist.course?.courseCode} - ${exist.course?.courseName}".`,
