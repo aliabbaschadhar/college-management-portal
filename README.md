@@ -1,5 +1,5 @@
 <p align="center">
-	<img src="public/logo.svg" alt="College Management Portal logo" width="220" />
+	<img src="public/collegelogo.png" alt="College Management Portal logo" width="220" />
 </p>
 
 # College Management Portal
