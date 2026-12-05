@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "bun prisma generate && next build",
+    "build": "bun prisma generate && next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "seed": "bun prisma db seed",

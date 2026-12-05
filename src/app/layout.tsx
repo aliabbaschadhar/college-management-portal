@@ -1,14 +1,18 @@
 import type { Metadata } from 'next'
 import { ClerkProvider } from '@clerk/nextjs'
-import { Outfit } from 'next/font/google'
+import localFont from 'next/font/local'
 import { ThemeProvider } from '@/lib/theme-provider'
 import { AuthCacheBoundary } from '@/components/AuthCacheBoundary'
 import './globals.css'
 
-const outfit = Outfit({
-  weight: ['300', '400', '500', '600', '700', '800', '900'],
+// Self-hosted so production builds never fetch Google Fonts at build time.
+// next/font/google has no fetch timeout in production, which can hang a build
+// on hosts that block egress to fonts.googleapis.com / fonts.gstatic.com.
+const outfit = localFont({
+  src: './fonts/Outfit-Variable.woff2',
+  weight: '100 900',
   variable: '--font-outfit',
-  subsets: ['latin'],
+  display: 'swap',
 })
 
 export const metadata: Metadata = {
