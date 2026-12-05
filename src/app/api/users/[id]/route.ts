@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireRole } from "@/lib/auth-guard";
 import { logAuditAction, getAdminName } from "@/lib/audit-log";
+import { invalidateUserRoleCache } from "@/lib/auth-cache";
 
 type AllowedRole = "ADMIN" | "FACULTY" | "STUDENT";
 const ALLOWED_ROLES: AllowedRole[] = ["ADMIN", "FACULTY", "STUDENT"];
@@ -47,11 +48,37 @@ export async function PATCH(
 
     const previousRole = targetUser.role;
 
-    // Update Prisma
-    const updated = await prisma.user.update({
-      where: { id },
-      data: { role: newRole },
+    // Update Prisma and ensure role profiles in a transaction
+    const updated = await prisma.$transaction(async (tx) => {
+      const u = await tx.user.update({
+        where: { id },
+        data: { role: newRole },
+      });
+
+      if (newRole === "FACULTY") {
+        await tx.faculty.upsert({
+          where: { userId: id },
+          update: {},
+          create: {
+            userId: id,
+            department: "General",
+            specialization: "General",
+          },
+        });
+      } else if (newRole === "ADMIN") {
+        await tx.admin.upsert({
+          where: { userId: id },
+          update: {},
+          create: { userId: id },
+        });
+      }
+
+      return u;
     });
+
+    if (targetUser.clerkId) {
+      invalidateUserRoleCache(targetUser.clerkId);
+    }
 
     // Sync Clerk publicMetadata only when the user has a linked Clerk account
     if (targetUser.clerkId) {

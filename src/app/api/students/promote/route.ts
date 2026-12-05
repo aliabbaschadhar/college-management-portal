@@ -214,10 +214,10 @@ export async function POST(request: NextRequest) {
             include: { user: { select: { name: true } } },
           });
 
-          // Clean up old semester enrollments
-          await tx.enrollment.deleteMany({
-            where: { studentId: student.id },
-          });
+            // Clear conflicting enrollments for the target semester only, preserving academic history
+            await tx.enrollment.deleteMany({
+              where: { studentId: student.id, semester: targetSemester },
+            });
 
           // Auto-enroll in target courses matching programLevel
           const courseWhere: Prisma.CourseWhereInput = {

@@ -1,14 +1,11 @@
+import { randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireRole } from "@/lib/auth-guard";
 import { handleApiError } from "@/lib/api-errors";
 
 function generateSecretKey(): string {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  let result = "";
-  for (let i = 0; i < 6; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
+  const result = randomBytes(4).toString("hex").toUpperCase().slice(0, 6);
   return `GGC-${result}`;
 }
 

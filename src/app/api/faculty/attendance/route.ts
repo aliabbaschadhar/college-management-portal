@@ -3,11 +3,16 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { errorResponse, handleApiError } from "@/lib/api-errors";
 
-// Helper to normalize a date to midnight UTC/local date
+// Helper to normalize a date to midnight in Asia/Karachi
 function getStartOfDay(dateString?: string | null): Date {
   const d = dateString ? new Date(dateString) : new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
+  const pktDateStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+  return new Date(`${pktDateStr}T00:00:00.000Z`);
 }
 
 export async function GET(request: NextRequest) {
@@ -136,12 +141,19 @@ export async function POST(request: NextRequest) {
     const now = new Date();
 
     if (body.action === "CHECK_IN") {
-      // Determine status based on college working hours (07:30 to 13:00)
+      // Determine status based on college working hours (07:30 to 13:00 PKT)
       // Present: < 08:30 AM
       // Late: 08:30 AM - 01:00 PM (13:00)
       // Absent: > 01:00 PM (13:00)
-      const currentHour = now.getHours();
-      const currentMinute = now.getMinutes();
+      const pktFormatter = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Karachi",
+        hour: "numeric",
+        minute: "numeric",
+        hour12: false,
+      });
+      const parts = pktFormatter.formatToParts(now);
+      const currentHour = Number(parts.find((p) => p.type === "hour")?.value || now.getHours());
+      const currentMinute = Number(parts.find((p) => p.type === "minute")?.value || now.getMinutes());
       const totalMinutes = currentHour * 60 + currentMinute;
 
       const presentThreshold = 8 * 60 + 30; // 08:30 AM

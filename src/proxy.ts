@@ -84,7 +84,7 @@ async function checkRateLimit(key: string, limit: number, windowMs: number): Pro
         headers: { Authorization: `Bearer ${redisToken}` },
         body: JSON.stringify([
           ["INCR", `rl:${key}`],
-          ["EXPIRE", `rl:${key}`, windowSec],
+          ["EXPIRE", `rl:${key}`, windowSec, "NX"],
         ]),
       });
       if (res.ok) {
@@ -127,10 +127,13 @@ async function checkRateLimit(key: string, limit: number, windowMs: number): Pro
 export default clerkMiddleware(async (auth, req) => {
   const pathname = req.nextUrl.pathname;
   const forwardedFor = req.headers.get("x-forwarded-for");
+  const forwardedIps = forwardedFor ? forwardedFor.split(",").map((s) => s.trim()).filter(Boolean) : [];
   const ip =
-    (req as unknown as { ip?: string }).ip ||
-    (forwardedFor ? forwardedFor.split(",")[0].trim() : null) ||
+    req.headers.get("cf-connecting-ip") ||
+    req.headers.get("x-vercel-ip") ||
     req.headers.get("x-real-ip") ||
+    (req as unknown as { ip?: string }).ip ||
+    (forwardedIps.length > 0 ? forwardedIps[forwardedIps.length - 1] : null) ||
     "127.0.0.1";
 
   // Rate limit sensitive endpoints to defend against brute force and DoS scraping

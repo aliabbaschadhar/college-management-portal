@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     const whereClause: Record<string, unknown> = {
       NOT: {
         student: {
-          status: "Graduated",
+          status: { in: ["Graduated", "HSSC Completed"] },
         },
       },
       OR: [
@@ -49,13 +49,18 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
-      whereClause.OR = [
-        { name: { contains: search } },
-        { email: { contains: search } },
-        { student: { rollNo: { contains: search } } },
-        { student: { department: { contains: search } } },
-        { faculty: { department: { contains: search } } },
-        { faculty: { specialization: { contains: search } } },
+      whereClause.AND = [
+        ...(whereClause.AND as unknown[] ?? []),
+        {
+          OR: [
+            { name: { contains: search } },
+            { email: { contains: search } },
+            { student: { rollNo: { contains: search } } },
+            { student: { department: { contains: search } } },
+            { faculty: { department: { contains: search } } },
+            { faculty: { specialization: { contains: search } } },
+          ],
+        },
       ];
     }
 

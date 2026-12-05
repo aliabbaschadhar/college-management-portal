@@ -59,8 +59,11 @@ export async function GET(
         },
       });
 
-      // If student has not submitted yet, strip correctOption to prevent cheating
-      if (!existingAttempt) {
+      // Strip correctOption for students unless the quiz is closed or due date has passed
+      const isPastDueDate = quiz.dueDate ? new Date() > new Date(quiz.dueDate) : false;
+      const canViewAnswers = existingAttempt && (isPastDueDate || quiz.status === "Closed");
+
+      if (!canViewAnswers) {
         const sanitizedQuestions = quiz.questions.map((q) => ({
           ...q,
           correctOption: null,

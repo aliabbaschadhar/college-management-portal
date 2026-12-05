@@ -15,6 +15,10 @@ export async function GET(request: NextRequest) {
 
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    if (!["ADMIN", "FACULTY"].includes(user.role)) {
+      return NextResponse.json({ error: "Forbidden: Question bank is restricted to faculty and admins" }, { status: 403 });
+    }
+
     const { searchParams } = request.nextUrl;
     const quizId = searchParams.get("quizId");
     const courseId = searchParams.get("courseId");
@@ -24,10 +28,14 @@ export async function GET(request: NextRequest) {
       ...(quizId ? { quizId } : {}),
     };
 
-    // Faculty: strictly restrict to courses explicitly assigned to them
+    // Faculty: strictly restrict to courses explicitly assigned to them across shifts
     if (user.role === "FACULTY" && user.faculty) {
       whereClause.course = {
-        assignedFaculty: user.faculty.id,
+        OR: [
+          { assignedFaculty: user.faculty.id },
+          { assignedFacultyMorning: user.faculty.id },
+          { assignedFacultyEvening: user.faculty.id },
+        ],
       };
     }
 
@@ -83,7 +91,12 @@ export async function POST(request: NextRequest) {
 
       const course = await prisma.course.findUnique({
         where: { id: body.courseId },
-        select: { assignedFaculty: true, department: true },
+        select: {
+          assignedFaculty: true,
+          assignedFacultyMorning: true,
+          assignedFacultyEvening: true,
+          department: true,
+        },
       });
 
       if (!course) continue;
@@ -91,7 +104,10 @@ export async function POST(request: NextRequest) {
       const isAdmin = user.role === "ADMIN";
       // Faculty can only add questions to courses explicitly assigned to them
       const isFacultyAllowed =
-        user.faculty && course.assignedFaculty === user.faculty.id;
+        user.faculty &&
+        (course.assignedFaculty === user.faculty.id ||
+          course.assignedFacultyMorning === user.faculty.id ||
+          course.assignedFacultyEvening === user.faculty.id);
 
       if (!isAdmin && !isFacultyAllowed) continue;
 

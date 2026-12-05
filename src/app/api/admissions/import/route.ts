@@ -82,6 +82,10 @@ export async function POST(request: NextRequest) {
       previousInstitution: string;
       marksObtained: number;
       totalMarks: number;
+      programLevel?: "BS" | "INTERMEDIATE";
+      discipline?: string;
+      part?: number;
+      shift?: string;
     };
 
     const toCreate: AdmissionData[] = [];
@@ -135,6 +139,12 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
+      const progLevelRaw = col("programlevel") !== -1 ? get("programlevel").toUpperCase() : "";
+      const isInter = progLevelRaw === "INTERMEDIATE";
+      const discipline = col("discipline") !== -1 ? get("discipline") : (isInter ? appliedDepartment : undefined);
+      const part = col("part") !== -1 ? Number(get("part")) : (isInter ? 1 : undefined);
+      const shift = col("shift") !== -1 ? get("shift") : "Morning";
+
       toCreate.push({
         studentName,
         email,
@@ -145,6 +155,10 @@ export async function POST(request: NextRequest) {
         previousInstitution,
         marksObtained,
         totalMarks,
+        programLevel: isInter ? "INTERMEDIATE" : "BS",
+        discipline,
+        part,
+        shift: shift && shift.toLowerCase() === "evening" ? "Evening" : "Morning",
       });
     }
 
