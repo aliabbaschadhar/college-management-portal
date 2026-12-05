@@ -1,334 +1,87 @@
 <p align="center">
-	<img src="public/collegelogo.png" alt="College Management Portal logo" width="220" />
+  <img src="public/collegelogo.png" alt="College Management Portal logo" width="180" />
 </p>
 
 # College Management Portal
 
-A full-stack, role-based college ERP built with Next.js App Router, Clerk, Prisma, and MySQL. It centralizes attendance, grades, fees, timetable, quizzes, admissions, announcements, and public QR profile verification for Students, Faculty, and Admins.
-
-This project was developed for Govt. Graduate College, Hafizabad (BSCSF2022-2026) as an FYP.
-
-## Key Features
-
-- Role-based dashboards and navigation for Student, Faculty, and Admin
-- Clerk-powered authentication with role checks in protected routes and APIs
-- MySQL + Prisma data layer with strict relational models
-- Attendance management with duplicate-day constraints
-- Grade workflows with lock support
-- Fee/dues visibility for students and administration
-- Course, enrollment, timetable, quiz, and question management
-- Public profile verification via QR code routes
-- Webhook-based Clerk user sync into local database
+Role-based college ERP built with **Next.js (App Router)**, **Clerk**, **Prisma**, and **MySQL** for **Govt. Graduate College, Hafizabad (BSCSF2022-2026)**. Centralizes attendance, grades, fees, timetables, quizzes, admissions, announcements, and public QR profile verification for Students, Faculty, and Admins.
 
 ## Tech Stack
 
-- Language: TypeScript
-- Framework: Next.js 16 (App Router)
-- UI: Tailwind CSS v4, ShadCN UI, Framer Motion
-- Auth: Clerk
-- ORM: Prisma
-- Database: MySQL
-- Charts: Recharts (ShadCN chart patterns)
-- Runtime and package manager: Bun
-- Deployment target: Vercel
+- **Framework:** Next.js 16 (App Router, React 19, TypeScript)
+- **UI & Charts:** Tailwind CSS v4, ShadCN UI, Framer Motion, Recharts
+- **Auth:** Clerk (RBAC via session metadata + `/api/webhooks/clerk` sync)
+- **Database:** MySQL + Prisma ORM (`src/lib/prisma.ts` singleton)
+- **Runtime:** Bun | **Deployment:** Vercel
 
-## Project Structure
+## Core Features
 
-```text
-.
-├── prisma/
-│   ├── schema.prisma
-│   ├── seed.ts
-│   └── migrations/
-├── src/
-│   ├── app/
-│   │   ├── api/                   # Route handlers
-│   │   ├── dashboard/             # Protected app shell and role pages
-│   │   ├── verify/[userId]/       # Public QR verification page
-│   │   ├── sign-in/ sign-up/      # Auth entry pages
-│   │   ├── layout.tsx             # Root providers + metadata
-│   │   └── globals.css            # Tailwind v4 tokens/theme
-│   ├── components/
-│   │   ├── dashboard/
-│   │   └── ui/
-│   ├── lib/                       # Prisma singleton, constants, helpers
-│   ├── types/
-│   └── utils/
-├── docs/
-│   └── plans/
-├── check-db.ts
-├── AGENTS.md
-└── README.md
-```
-
-## Architecture Overview
-
-### High-Level Layers
-
-```text
-Presentation Layer
-	Next.js pages/components + Tailwind/ShadCN + motion
-
-Application Layer
-	Next.js Route Handlers under src/app/api/*
-	Clerk auth checks + role validation
-
-Data Layer
-	Prisma ORM + MySQL
-	Prisma singleton (src/lib/prisma.ts)
-```
-
-### Auth and RBAC
-
-- Clerk manages identity/session.
-- App routes are gated in src/proxy.ts.
-- Role is resolved from Clerk session metadata.
-- API handlers validate auth and enforce role-specific access.
-- Public routes excluded from auth:
-	- /verify/*
-	- /api/verify/*
-	- /api/webhooks/*
-
-### QR Profile Verification
-
-- Public UI route: GET /verify/[userId]
-- Public API route: GET /api/verify/[userId]
-- Safe fields are exposed for identity verification use-cases.
-- Sensitive fields are intentionally excluded (email, phone, CNIC, marks detail, attendance detail, fee amounts).
-
-## Domain Model Summary
-
-Primary Prisma models:
-
-- User, Student, Faculty, Admin
-- Course, Enrollment, Timetable
-- Attendance, Grade, Fee
-- Quiz, Question, QuizAttempt
-- Admission, Feedback, Announcement
-
-Important constraints:
-
-- Enrollment is unique on [studentId, courseId]
-- Attendance is unique on [studentId, courseId, date]
-- User has unique clerkId and email
-- Role enum: STUDENT, FACULTY, ADMIN
-
-## API Surface (Route Groups)
-
-Route handlers live under src/app/api.
-
-- /api/admissions
-- /api/announcements
-- /api/attendance
-- /api/courses
-- /api/dashboard/{admin|faculty|student}
-- /api/faculty
-- /api/feedback
-- /api/fees
-- /api/grades
-- /api/me
-- /api/questions
-- /api/quizzes
-- /api/students
-- /api/timetable
-- /api/verify/[userId] (public)
-- /api/webhooks/clerk (public webhook receiver)
-
-## Prerequisites
-
-- Node.js 20+
-- Bun 1.1+
-- MySQL 8.0+ or MariaDB 10.5+
-- Clerk application (development instance is enough)
+- **Role-Based Dashboards:** Dedicated portals and APIs for `student`, `faculty`, and `admin` (gated in `src/proxy.ts`).
+- **Academic & Admin Modules:** Attendance (duplicate-day protection), Grades (with lock support), Fees, Timetables, Quizzes/Questions, Admissions, Announcements, and Feedback.
+- **Public QR Verification:** `GET /verify/[userId]` and `GET /api/verify/[userId]` expose only safe identity fields, excluding sensitive academic, financial, and contact data.
 
 ## Quick Start
 
-### 1. Clone and install dependencies
+**Prerequisites:** Node.js 20+, Bun 1.1+, MySQL 8.0+ (or MariaDB 10.5+), and a Clerk app.
 
 ```bash
 git clone <your-repository-url>
-cd college-management-portal-fyp
+cd college-management-portal
 bun install
 ```
 
-### 2. Configure environment variables
-
-Create a local environment file:
-
-```bash
-cp .env.example .env.local
-```
-
-If you do not have .env.example in your clone, create .env.local manually.
-
-Set at minimum:
+Create `.env.local` (or copy `.env.example`):
 
 ```env
 DATABASE_URL="mysql://USER:PASSWORD@localhost:3306/college_erp?allowPublicKeyRetrieval=true"
-
-# Clerk (required by Next.js app runtime)
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_xxx
 CLERK_SECRET_KEY=sk_test_xxx
-
-# Clerk webhook (one of these is required by /api/webhooks/clerk)
 CLERK_WEBHOOK_SIGNING_SECRET=whsec_xxx
-# or
-CLERK_WEBHOOK_SECRET=whsec_xxx
 ```
 
-Notes:
-
-- DATABASE_URL is required by Prisma client and seed script.
-- The webhook route throws on startup call if webhook secret is missing.
-- In Clerk, add role metadata (student, faculty, admin) to drive RBAC behavior.
-
-### 3. Generate Prisma client and run migrations
+Setup database and start the dev server:
 
 ```bash
 bunx prisma generate
 bunx prisma migrate dev
+bunx prisma db seed   # optional demo data
+bun run dev           # http://localhost:3000
 ```
 
-### 4. Seed demo data (optional but recommended)
+## Common Commands
 
 ```bash
-bunx prisma db seed
+bun run dev             # Start dev server
+bun run build           # Generate Prisma client & production build
+bun run lint            # Run ESLint
+bunx tsc --noEmit       # Typecheck
+bunx prisma studio      # Open Prisma Studio
+bun check-db.ts         # Print entity record counts
 ```
 
-### 5. Start development server
+## Clerk & Deployment Notes
 
-```bash
-bun run dev
-```
-
-Open http://localhost:3000.
-
-## Local Development Workflow
-
-### Common commands
-
-```bash
-# Dev server
-bun run dev
-
-# Production build
-bun run build
-
-# Start production build locally
-bun run start
-
-# Lint (project convention)
-bunx next lint
-
-# Typecheck
-bunx tsc --noEmit
-
-# Prisma Studio
-bunx prisma studio
-```
-
-### Database sanity check
-
-```bash
-bun check-db.ts
-```
-
-This script prints record counts for key entities.
-
-## Clerk Setup Notes
-
-### Required Clerk configuration
-
-1. Enable sign-in/sign-up for your desired providers.
-2. Configure a webhook endpoint pointing to:
-
-```text
-https://<your-domain>/api/webhooks/clerk
-```
-
-3. Subscribe to events:
-	 - user.created
-	 - user.updated
-	 - user.deleted
-4. Put the webhook signing secret in CLERK_WEBHOOK_SIGNING_SECRET (or CLERK_WEBHOOK_SECRET).
-
-### Role metadata
-
-The app resolves role from session metadata. Use lowercase role values in Clerk public metadata:
-
-- student
-- faculty
-- admin
-
-## Deployment
-
-Primary target is Vercel.
-
-### Vercel checklist
-
-1. Connect repository to Vercel.
-2. Add environment variables in Vercel project settings:
-	 - DATABASE_URL
-	 - NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
-	 - CLERK_SECRET_KEY
-	 - CLERK_WEBHOOK_SIGNING_SECRET (or CLERK_WEBHOOK_SECRET)
-3. Ensure your MySQL database instance allows Vercel network access.
-4. Run migrations during release process:
-
-```bash
-bunx prisma migrate deploy
-```
-
-5. Update Clerk webhook URL to your production domain.
-
-## Security and Privacy Notes
-
-- Public verification routes return only safe identity fields.
-- Sensitive academic/financial detail is excluded from public responses.
-- Protected dashboard and data operations require authenticated Clerk sessions.
-- RBAC route guards redirect unauthorized dashboard access to permitted areas.
-
-## Troubleshooting
-
-### Prisma connection issues
-
-- Validate DATABASE_URL.
-- Ensure MySQL is running and reachable from your environment.
-- Re-run:
-
-```bash
-bunx prisma generate
-bunx prisma migrate dev
-```
-
-### Webhook verification errors
-
-- Confirm CLERK_WEBHOOK_SIGNING_SECRET value matches Clerk dashboard secret.
-- Ensure svix-* headers are present on incoming webhook requests.
-
-### Role-based page redirects not working as expected
-
-- Confirm Clerk user metadata has correct role value.
-- Sign out and sign in again to refresh claims.
-- Verify allowed route lists in src/proxy.ts.
-
-## Current Status Snapshot
-
-Core modules are implemented and functional in the current codebase, including attendance, grades, fees, timetable management, quizzes, admissions APIs, announcements, feedback, dashboard views, Clerk sync webhook, and QR profile verification.
-
-See .agent/status.md and docs/plans for evolving implementation notes.
+- **Clerk Roles:** Set lowercase role values (`student`, `faculty`, `admin`) in Clerk public metadata.
+- **Webhooks:** Point Clerk to `https://<your-domain>/api/webhooks/clerk` for `user.created`, `user.updated`, and `user.deleted`.
+- **Vercel:** Set all env vars above, ensure MySQL allows Vercel connections, and run `bunx prisma migrate deploy` on release.
 
 ## Contributing
 
-1. Create a branch.
-2. Implement and verify changes.
-3. Run lint and typecheck.
-4. Open a pull request with scope, screenshots (if UI), and test notes.
+Pull requests are warmly welcomed! Whether fixing a bug, improving docs, or adding a feature, please follow the repository rules and conventions below:
 
----
+### Repo Rules & Conventions
 
-If you want, this README can be extended with:
+- **Bun Only:** Use `bun` (`bun install`, `bun run ...`); do not add `package-lock.json`, `yarn.lock`, or `pnpm-lock.yaml`.
+- **Next.js & UI:** Prefer React Server Components (`"use client"` only when needed). Use Tailwind CSS v4, ShadCN UI, Framer Motion, and **ShadCN Charts (Recharts)** (never Chart.js).
+- **Database & Auth:** Always import the Prisma singleton from `src/lib/prisma.ts`. Use `auth()` / `currentUser()` from `@clerk/nextjs/server` for auth/RBAC, and keep `/verify/*` strictly free of sensitive fields.
+- **Strict TypeScript:** Never use `any`.
+- **Domain Invariants:** Check `AGENTS.md` and `.agent/` docs before changing core flows. Preserve print/PDF HEX + `print-color-adjust: exact` styles, dynamic timetable scaling, and parent-child cloning (e.g., `Question` on `Quiz`).
 
-- Full endpoint-by-endpoint request and response examples
-- Sequence diagrams for auth, webhook sync, and verification flow
-- Seeded demo personas and test walk-through scenarios
+### PR Checklist
+
+1. Create a focused branch from `main` (include Prisma migrations if `prisma/schema.prisma` changed).
+2. Run checks locally:
+   ```bash
+   bunx tsc --noEmit && bun run lint && bun run build
+   ```
+3. Open a PR with a clear summary, screenshots (for UI changes), and brief test notes.
